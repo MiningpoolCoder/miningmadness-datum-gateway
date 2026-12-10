@@ -907,12 +907,21 @@ void *datum_coinbaser_thread(void *ptr) {
 		
 		if (need_coinbaser) {
 			// fetch remote coinbaser for job
-			DLOG_DEBUG("Job %d needs a coinbaser!", sjob);
 			if (datum_protocol_is_active()) {
+				DLOG_DEBUG("Job %d needs a coinbaser!", sjob);
 				i = datum_protocol_coinbaser_fetch(s);
 			} else {
+				if (datum_protocol_direct_payouts()) {
+					usleep(1000000);
+					continue;
+				}
 				s->available_coinbase_outputs_count = 0;
 				i = 0;
+			}
+			if (datum_protocol_direct_payouts() && i <= 0) {
+				DLOG_WARN("No direct-payout coinbaser available for job %d; retrying in 1 second", sjob);
+				usleep(1000000);
+				continue;
 			}
 			if (i>=0 && (!datum_protocol_direct_payouts() || i>0)) {
 				DLOG_DEBUG("Generating coinbases for up to %d outputs", i);

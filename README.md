@@ -96,6 +96,26 @@ cmake -S . -B build && cmake --build build -j
 Binario estático igual que el de Releases:
 `docker run --rm -v "$PWD:/src" -w /src alpine:3.20 sh packaging/build-static.sh`
 
+### Reconexiones al pool
+
+`DATUM resume was declined` indica que el pool no ha recuperado la sesión
+anterior: el gateway descarta sus shares pendientes y acepta una sesión nueva.
+Ese aviso no provoca una desconexión.
+
+Si las reconexiones continúan, busca el aviso posterior de cierre de conexión,
+error de envío/recepción o fallo de procesamiento del protocolo. Para más detalle,
+pon `"log_level_console": 1` dentro de `"logger"` en `config.json` y reinicia.
+No compartas contraseñas RPC ni claves privadas al enviar los logs.
+Con pagos directos, el gateway espera los datos de pago del pool antes de
+publicar trabajo nuevo; no los sustituye por una coinbase sin esos pagos.
+
+Si `proxy3.0` muestra `Payout refresh failed: Cannot enqueue Query after fatal
+error`, el problema está en su conexión MySQL: el pool cierra las conexiones
+DATUM porque no puede actualizar los pagos. Comprueba el acceso a MySQL y
+reinicia `proxy3.0` como recuperación temporal. Si vuelve a ocurrir, hay que
+corregir la gestión de la conexión de contabilidad en el proxy; cambiar el
+gateway o permitir minería fuera del pool no repara ese fallo.
+
 ---
 
 ## English — quick start
