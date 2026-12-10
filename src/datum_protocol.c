@@ -355,8 +355,10 @@ int datum_protocol_flush_socket(int sockfd) {
 	}
 	const int failure = errno;
 	pthread_mutex_unlock(&datum_protocol_send_buffer_lock);
-	return failure == EAGAIN || failure == EWOULDBLOCK ||
-		failure == ENOTCONN ? 0 : -1;
+	if (failure == EAGAIN || failure == EWOULDBLOCK ||
+	    failure == ENOTCONN) return 0;
+	DLOG_WARN("Error sending data to DATUM server: %s", strerror(failure));
+	return -1;
 }
 
 static int datum_protocol_encrypted_cmd(uint8_t proto_cmd, const void *data,
@@ -3252,7 +3254,8 @@ void *datum_protocol_client(void *args) {
 						if ((n < 0) && ((errno == EAGAIN || errno == EWOULDBLOCK))) {
 							continue;
 						}
-						DLOG_DEBUG("recv() issue. protocol_state=%d, n=%d, errno=%d (%s)", protocol_state, n, errno, strerror(errno));
+						if (!n) DLOG_WARN("DATUM server closed the connection during the message header (%zu/%zu bytes)", sizeof(wire_h) - protocol_state, sizeof(wire_h));
+						else DLOG_WARN("Error receiving DATUM message header: %s", strerror(errno));
 						break_again = true; break;
 					}
 					
@@ -3275,7 +3278,8 @@ void *datum_protocol_client(void *args) {
 						if ((n < 0) && ((errno == EAGAIN || errno == EWOULDBLOCK))) {
 							continue;
 						}
-						DLOG_DEBUG("recv() issue. protocol_state=%d, n=%d, errno=%d (%s)", protocol_state, n, errno, strerror(errno));
+						if (!n) DLOG_WARN("DATUM server closed the connection while waiting for the next message (connection state %u)", (unsigned)datum_state);
+						else DLOG_WARN("Error receiving DATUM message header: %s", strerror(errno));
 						break_again = true; break;
 					}
 					if (n != sizeof(wire_h)) {
@@ -3306,7 +3310,8 @@ void *datum_protocol_client(void *args) {
 							if ((n < 0) && ((errno == EAGAIN || errno == EWOULDBLOCK))) {
 								continue;
 							}
-							DLOG_DEBUG("recv() issue. protocol_state=%d, n=%d, errno=%d (%s)", protocol_state, n, errno, strerror(errno));
+							if (!n) DLOG_WARN("DATUM server closed the connection before the message payload (%u bytes)", s_header.cmd_len);
+							else DLOG_WARN("Error receiving DATUM message payload: %s", strerror(errno));
 							break_again = true; break;
 						}
 						
@@ -3334,7 +3339,8 @@ void *datum_protocol_client(void *args) {
 							if ((n < 0) && ((errno == EAGAIN || errno == EWOULDBLOCK))) {
 								continue;
 							}
-							DLOG_DEBUG("recv() issue. protocol_state=%d, n=%d, errno=%d (%s)", protocol_state, n, errno, strerror(errno));
+							if (!n) DLOG_WARN("DATUM server closed the connection during the message payload (%d/%u bytes)", server_in_buf, s_header.cmd_len);
+							else DLOG_WARN("Error receiving DATUM message payload: %s", strerror(errno));
 							break_again = true; break;
 						}
 						
@@ -3353,7 +3359,8 @@ void *datum_protocol_client(void *args) {
 					if (server_in_buf == s_header.cmd_len) {
 						n = datum_protocol_server_msg(&s_header, server_recv_buffer);
 						if (n < 0) {
-							DLOG_DEBUG("datum_protocol_server_msg returned %d",n);
+							DLOG_WARN("DATUM server message processing failed (command %u, state %u, result %d)",
+								s_header.proto_cmd, (unsigned)datum_state, n);
 							break_again = true; break;
 						}
 						protocol_state = 0;
